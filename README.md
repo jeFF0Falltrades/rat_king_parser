@@ -34,7 +34,7 @@ As of `v3.1.2`, the RAT King Parser is now available on PyPI and can be installe
 pip install rat-king-parser
 ```
 
-Note that YARA must be [installed separately](https://yara.readthedocs.io/en/stable/gettingstarted.html#compiling-and-installing-yara).
+Uses [YARA-X](https://virustotal.github.io/yara-x/) (installed automatically via prebuilt Python wheels; no separate native YARA installation is required).
 
 ### Usage Help
 
@@ -52,16 +52,16 @@ options:
   -n, --normalize      Attempt to translate common variations of config keys to normalized field names
   -p, --preserve-keys  Preserve potentially obfuscated configuration keys as-is instead of replacing them with placeholder "obfuscated key" entries
   -r, --recompile      Recompile the YARA rule file used for family detection prior to running the parser
-  -y, --yara YARA  Uses the *compiled* yara rule at this path to determine the potential family of each payload (uses a prepackaged rule at rules.yarc by default)
+  -y, --yara YARA      Uses the yara-x compiled (.yarc) or source (.yar/.yara) rule at this path to determine the potential family of each payload (uses a prepackaged rule at rules.yarc by default)
 ```
 
 ### Using YARA for Payload Identification
 
-A [YARA](https://yara.readthedocs.io/en/latest/) rule for RAT family identification is included with this script in `yara_utils` in both raw and compiled forms.
+A [YARA-X](https://virustotal.github.io/yara-x/) rule for RAT family identification is included with this script in `yara_utils` in both source (`rules.yar`) and compiled (`rules.yarc`) forms.
 
-However, using the `--yara` flag allows a user to specify their own custom YARA rule (in compiled form) to use for identification as well.
+Using the `--yara` flag allows a user to specify their own custom YARA rule, either as a YARA-X compiled `.yarc` file or directly as a `.yar`/`.yara` source file.
 
-If you encounter errors using the included compiled YARA rule (which most often occur due to mismatched YARA versions), the included rule can be recompiled using your local YARA version by specifying the `--recompile` flag.
+If you encounter errors loading the included compiled YARA rule (for example, due to mismatched `yara-x` versions), RKP automatically falls back to compiling the bundled `rules.yar` from source, or you can recompile the bundled `.yarc` in place with `--recompile`. Custom `.yarc` files compiled with legacy `yara-python` or an incompatible `yara-x` version must be recompiled with `yara-x` (or passed as `.yar`/`.yara` source files directly).
 
 `yara_utils/recompile.py`, which is the script invoked by the `--recompile` flag, can also be executed on its own to (re)compile any YARA rule:
 
