@@ -27,7 +27,43 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+import unicodedata
+
 from ..config_parser_exception import ConfigParserException
+
+_COMMON_FALLBACK_SCRIPTS = frozenset(
+    {
+        "ARABIC",
+        "ARMENIAN",
+        "BENGALI",
+        "CJK",
+        "COMBINING",
+        "CYRILLIC",
+        "DEVANAGARI",
+        "ETHIOPIC",
+        "GEORGIAN",
+        "GREEK",
+        "GUJARATI",
+        "GURMUKHI",
+        "HANGUL",
+        "HEBREW",
+        "KANNADA",
+        "KHMER",
+        "LAO",
+        "LATIN",
+        "MALAYALAM",
+        "MODIFIER",
+        "MYANMAR",
+        "SINHALA",
+        "TAMIL",
+        "TELUGU",
+        "THAI",
+        "TIBETAN",
+    }
+)
+_CJK_SCRIPT_PREFIXES = frozenset(
+    {"CJK", "FULLWIDTH", "HALFWIDTH", "HIRAGANA", "IDEOGRAPHIC", "KATAKANA"}
+)
 
 
 # Converts a bytes object to an int object using the specified byte order
@@ -48,6 +84,36 @@ def _has_invalid_control_chars(text: str) -> bool:
     return False
 
 
+def _is_valid_utf16_fallback_text(text: str) -> bool:
+    non_ascii_scripts: set[str] = set()
+    for ch in text:
+        if ch in ("\t", "\n", "\r"):
+            continue
+        code = ord(ch)
+        if 0x20 <= code <= 0x7E:
+            continue
+        category = unicodedata.category(ch)
+        # Reject control (Cc), format (Cf), surrogate (Cs), private-use (Co),
+        # and unassigned (Cn) code points
+        if category[0] == "C":
+            return False
+        # Allow common Unicode punctuation and whitespace freely
+        if category[0] in ("P", "Z"):
+            continue
+        name = unicodedata.name(ch, "")
+        if not name:
+            return False
+        script = name.split(" ", 1)[0]
+        if script in _CJK_SCRIPT_PREFIXES:
+            script = "CJK"
+        if script not in _COMMON_FALLBACK_SCRIPTS:
+            return False
+        non_ascii_scripts.add(script)
+        if len(non_ascii_scripts) > 2:
+            return False
+    return True
+
+
 # Decodes a bytes object to a Unicode string, using UTF-16LE for byte values
 # with null bytes still embedded in them, and UTF-8 for all other values
 def decode_bytes(byte_str: bytes | str) -> str:
@@ -59,8 +125,7 @@ def decode_bytes(byte_str: bytes | str) -> str:
         )
     try:
         if b"\x00" in byte_str:
-            # Distinguish genuine UTF-16LE (even length, predominantly zero high
-            # bytes for BMP/ASCII text) from null-padded UTF-8 or random
+            # Distinguish genuine UTF-16LE from null-padded UTF-8 or random
             # wrong-key ciphertext containing an accidental 0x00 byte.
             utf8_candidate = byte_str.rstrip(b"\x00")
             trailing_null_only = len(utf8_candidate) > 1 and b"\x00" not in utf8_candidate
@@ -75,12 +140,20 @@ def decode_bytes(byte_str: bytes | str) -> str:
                 if _has_invalid_control_chars(result):
                     raise ValueError("Decoded UTF-16LE contains control characters")
                 return result
-            # Fall back to UTF-8 (stripping trailing null terminators)
+            # Try UTF-8 when nulls are strictly trailing (e.g. null-padded UTF-8)
             if b"\x00" not in utf8_candidate:
-                result = utf8_candidate.decode("utf-8")
-                if _has_invalid_control_chars(result):
-                    raise ValueError("Decoded UTF-8 contains control characters")
-                return result
+                try:
+                    result = utf8_candidate.decode("utf-8")
+                    if not _has_invalid_control_chars(result):
+                        return result
+                except UnicodeDecodeError:
+                    pass
+            # Guarded UTF-16LE fallback for mixed/non-Latin UTF-16LE (e.g. Cyrillic/CJK
+            # with fewer than 50% ASCII characters or null-terminated non-Latin UTF-16LE)
+            if is_even and odd_nulls >= 1:
+                result = byte_str.decode("utf-16le").rstrip("\x00")
+                if _is_valid_utf16_fallback_text(result):
+                    return result
             raise ValueError("Embedded null bytes in non-UTF-16LE buffer")
         result = byte_str.decode("utf-8")
         if _has_invalid_control_chars(result):

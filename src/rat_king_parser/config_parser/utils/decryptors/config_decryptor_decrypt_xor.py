@@ -95,7 +95,15 @@ class ConfigDecryptorDecryptXOR(ConfigDecryptor):
             decoded = bytes(
                 byte ^ key[idx % key_len] ^ arr[idx] for idx, byte in enumerate(arr2)
             )
-            decoded_strings.append(decode_bytes(decoded))
+            try:
+                decoded_strings.append(decode_bytes(decoded))
+            except ConfigParserException as e:
+                logger.debug(
+                    "Failed decoding XOR string %r: %s; preserving original value",
+                    string,
+                    e,
+                )
+                decoded_strings.append(string)
 
         logger.debug("Decoded %d strings", len(decoded_strings))
         return decoded_strings

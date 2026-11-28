@@ -179,10 +179,15 @@ def test_decode_bytes_preserves_whitespace_and_avoids_mojibake() -> None:
     assert decode_bytes(" mySalt ") == " mySalt "
     # Standard UTF-8
     assert decode_bytes(b" 1.0.7") == " 1.0.7"
-    # Genuine UTF-16LE (ASCII and accented Latin)
+    # Genuine UTF-16LE (ASCII, accented Latin, mixed Cyrillic/CJK, and null-terminated Cyrillic)
     assert decode_bytes("127.0.0.1".encode("utf-16le")) == "127.0.0.1"
     assert decode_bytes("Ingresá".encode("utf-16le")) == "Ingresá"
     assert decode_bytes("A".encode("utf-16le")) == "A"
+    assert decode_bytes("Тест 1".encode("utf-16le")) == "Тест 1"
+    assert decode_bytes("Тест—1".encode("utf-16le")) == "Тест—1"
+    assert decode_bytes("Mutex_Привет".encode("utf-16le")) == "Mutex_Привет"
+    assert decode_bytes("Привет\x00".encode("utf-16le")) == "Привет"
+    assert decode_bytes("你好 1".encode("utf-16le")) == "你好 1"
     # Even-length null-terminated / null-padded UTF-8 must NOT decode as CJK mojibake
     assert decode_bytes(b"127.0.0.1\x00") == "127.0.0.1"
     assert decode_bytes(b"80\x00\x00") == "80"
@@ -193,6 +198,9 @@ def test_decode_bytes_preserves_whitespace_and_avoids_mojibake() -> None:
     # Wrong-key random block containing a stray 0x00 and control bytes must raise
     with pytest.raises(ConfigParserException):
         decode_bytes(b"\x01\x02\x00\x04\x05\x06\x07\x08\x09\x0b\x0c\x0e\x0f\x10\x11\x12")
+    # Wrong-key random block containing a stray odd 0x00 must still raise
+    with pytest.raises(ConfigParserException):
+        decode_bytes(b"A\x00\x05\x06\x07\x08\x09\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14")
 
 
 def test_strict_b64decode_rejects_plaintext_with_spaces_or_placeholders() -> None:
@@ -765,11 +773,15 @@ def test_decrypt_xor_handles_colons_in_plaintext_and_bad_lengths() -> None:
     arr = b"\x10\x20\x30\x40"
     plain = b"test"
     arr2 = bytes(plain[i] ^ ord("K") ^ arr[i] for i in range(4))
+    bad_ctrl_arr = b"\x00\x00\x00\x00"
+    bad_ctrl_arr2 = bytes(b ^ ord("K") for b in b"\x01\x02\x03\x04")
+    bad_ctrl_str = f"{bad_ctrl_arr.hex()}:{bad_ctrl_arr2.hex()}"
     dec._xor_strings = [
         f"{arr.hex()}:{arr2.hex()}",
         "https://example.com:443/path",
         "12:34:56",
         "dead:beefcafe",  # len(arr) < len(arr2)
+        bad_ctrl_str,  # valid hex pair whose XOR output fails decode_bytes
         "plain_without_colon",
     ]
     assert dec._decode_encoded_strings() == [
@@ -777,6 +789,7 @@ def test_decrypt_xor_handles_colons_in_plaintext_and_bad_lengths() -> None:
         "https://example.com:443/path",
         "12:34:56",
         "dead:beefcafe",
+        bad_ctrl_str,
         "plain_without_colon",
     ]
 
@@ -982,6 +995,15 @@ def test_rkp_load_yara_fallback_and_dynamic_log_filter(
     # Direct .yar source loading
     loaded_from_src = rkp.load_yara(YARA_PATH)
     assert loaded_from_src is not None
+
+    # Custom invalid/legacy .yarc error must guide rebuilding with yara-x or passing .yar/.yara
+    bad_yarc = tmp_path / "legacy.yarc"
+    bad_yarc.write_bytes(b"YARA_LEGACY_DATA")
+    with pytest.raises(RuntimeError) as exc_info:
+        rkp.load_yara(str(bad_yarc))
+    assert "yara-x" in str(exc_info.value)
+    assert ".yar/.yara" in str(exc_info.value)
+    assert "--recompile" not in str(exc_info.value)
 
     # Fallback to bundled rules.yar when deserializing YARC_PATH fails
     def _boom(_fp):

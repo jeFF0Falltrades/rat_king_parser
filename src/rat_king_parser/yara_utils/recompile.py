@@ -4,7 +4,7 @@
 #
 # Author: jeFF0Falltrades
 #
-# A simple utility script to recompile the specified YARA rule with yara-python
+# A simple utility script to recompile the specified YARA rule with yara-x
 #
 # MIT License
 #

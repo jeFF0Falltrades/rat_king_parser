@@ -36,9 +36,9 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 dynamic = ["version"]
-dependencies = ["dnfile", "pycryptodomex", "yara-x"]
+dependencies = ["dnfile", "pefile", "pycryptodomex", "yara-x"]
 optional-dependencies.dev = ["pre-commit", "pytest"]
-optional-dependencies.maco = ["maco", "validators"]
+optional-dependencies.maco = ["maco>=1.2.22", "validators"]
 urls."Bug Reports" = "https://github.com/jeFF0Falltrades/rat_king_parser/issues"
 urls."Homepage" = "https://github.com/jeFF0Falltrades/rat_king_parser"
 urls."Say Thanks!" = "https://www.buymeacoffee.com/jeff0falltrades"

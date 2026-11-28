@@ -72,7 +72,7 @@ def _configure_logging(debug: bool) -> None:
             handler.addFilter(_FilePathLogFilter())
 
 
-# Loads the compiled yara-x rules for known strains from the provided path,
+# Loads yara-x rules from a compiled (.yarc) or source (.yar/.yara) file,
 # falling back to compiling the bundled source rules if the bundled .yarc was
 # serialized with a different yara-x version
 def load_yara(compiled_rule_path: str) -> Rules:
@@ -100,7 +100,9 @@ def load_yara(compiled_rule_path: str) -> Rules:
                     f"Error loading or compiling bundled yara rule - Check {compiled_rule_path} or run with -r/--recompile and retry"
                 ) from compile_err
         raise RuntimeError(
-            f"Error loading yara rule - Check {compiled_rule_path} or run with -r/--recompile and retry"
+            f"Error loading yara rule at {compiled_rule_path} - custom .yarc files "
+            "must be compiled with yara-x (e.g. via yara_utils/recompile.py), or "
+            "pass a .yar/.yara source file directly instead"
         ) from e
 
 
@@ -145,7 +147,10 @@ def parse_args() -> Namespace:
         "-y",
         "--yara",
         default=YARC_PATH,
-        help=f"Uses the *compiled* yara rule at this path to determine the potential family of each payload (uses a prepackaged rule at {YARC_PATH} by default)",
+        help=(
+            "Uses the yara-x compiled (.yarc) or source (.yar/.yara) rule at this "
+            f"path to determine the potential family of each payload (uses a prepackaged rule at {YARC_PATH} by default)"
+        ),
     )
     return ap.parse_args()
 
