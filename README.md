@@ -1031,7 +1031,10 @@ $ rat-king-parser -np dangerzone/* | jq
 
 
 ## Development Guide
-**More Verbose Guide To Be Published**
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the architecture walkthrough, dnSpy IL inspection examples, and step-by-step instructions for adding new RAT families, CIL patterns, decryptors, and YARA-X rules.
+
+For AI coding agents, a cross-agent workflow skill is included at [`skills/rat-king-parser-dev/SKILL.md`](skills/rat-king-parser-dev/SKILL.md) (installable via `gh skill install jeFF0Falltrades/rat_king_parser rat-king-parser-dev`) alongside [`AGENTS.md`](AGENTS.md).
 
 ### Development Dependencies
 
